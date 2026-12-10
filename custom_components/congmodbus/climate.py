@@ -22,6 +22,7 @@ from homeassistant.components.modbus.const import (
 import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.exceptions import PlatformNotReady
 
 from .runtime import get_polling_runtime, resolve_fan_mode_from_actual
 
@@ -168,6 +169,9 @@ def setup_platform(hass, conf, add_devices, discovery_info=None):
     """初始化 Modbus 温控平台并创建实体。"""
     _install_pymodbus_filter_once(hass)
     name = conf.get(CONF_NAME)
+    _hub_name = conf.get(CONF_HUB)
+    if _hub_name not in hass.data.get(MODBUS_DOMAIN, {}):
+        raise PlatformNotReady(f"Modbus hub {_hub_name} not ready")
     bus = ClimateModbus(hass, conf)
     if not bus.regs:
         _LOGGER.error("Invalid config %s: no modbus items", name)
@@ -295,7 +299,10 @@ class ClimateModbus:
         _LOGGER.debug("Reconnect %s", self.hub._client)
         try:
             async with self._io_lock:
-                await self.hub.async_restart()
+                hub = self.hass.data.get(MODBUS_DOMAIN, {}).get(self.hub_name, self.hub)
+                self.hub = hub
+                await hub.async_close()
+                await hub.async_setup()
         except Exception as err:
             _LOGGER.warning("Reconnect failed on %s: %s", self.hub_name, err)
         finally:
@@ -328,7 +335,8 @@ class ClimateModbus:
         self._poll_runtime.reload_reconnect_pending = True
         from homeassistant.helpers.event import async_call_later
 
-        async_call_later(self.hass, 1, self._reload_reconnect)
+        # reload guard no longer restarts the hub; official modbus reload owns hub rebuild
+        self._poll_runtime.reload_reconnect_pending = False
 
     async def _reload_reconnect(self, now=None):
         try:
