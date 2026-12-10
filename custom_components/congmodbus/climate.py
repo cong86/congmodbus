@@ -33,7 +33,7 @@ FAN_SCAN_INTERVAL = timedelta(seconds=4)
 PARALLEL_UPDATES = 1
 PENDING_SECONDS = 20
 # 通讯失败后的重试基准秒数与最大退避上限。
-DEFAULT_POLL_RETRY_SECONDS = 20
+DEFAULT_POLL_RETRY_SECONDS = 5
 DEFAULT_MAX_POLL_RETRY_SECONDS = 120
 RELOAD_GUARD_SECONDS = 4
 SETUP_SAME_GENERATION_WINDOW_SECONDS = 3
@@ -219,6 +219,7 @@ class ClimateModbus:
         self._reconnect_pending = False
         self._next_reconnect_at = 0.0
         self._poll_probe_in_progress = False
+        self._transport_was_down = False
         self._poll_retry_seconds = conf.get(CONF_POLL_RETRY_SECONDS, DEFAULT_POLL_RETRY_SECONDS)
         self._max_poll_retry_seconds = conf.get(CONF_MAX_POLL_RETRY_SECONDS, DEFAULT_MAX_POLL_RETRY_SECONDS)
         if self._max_poll_retry_seconds < self._poll_retry_seconds:
@@ -400,11 +401,23 @@ class ClimateModbus:
             return True
 
         now = time.monotonic()
-        # 暂停轮询期间，仅在到达重试窗口后放行一次探测请求。
-        if now < self._poll_runtime.next_poll_retry_at or self._poll_probe_in_progress:
+        if self._poll_probe_in_progress:
             return False
 
-        if not self.is_transport_ready():
+        transport_ready = self.is_transport_ready()
+        if not transport_ready:
+            self._transport_was_down = True
+        elif self._transport_was_down:
+            # 连接刚恢复：立即放行一次探测，不等退避窗口，缩短自愈时间。
+            self._transport_was_down = False
+            self._poll_probe_in_progress = True
+            return True
+
+        # 暂停轮询期间，仅在到达重试窗口后放行一次探测请求。
+        if now < self._poll_runtime.next_poll_retry_at:
+            return False
+
+        if not transport_ready:
             self._poll_runtime.next_poll_retry_at = now + DISCONNECTED_RETRY_SECONDS
             return False
 
@@ -498,6 +511,12 @@ class ClimateModbus:
         self._poll_runtime.next_poll_retry_at = now + delay
         self._poll_runtime.next_poll_retry_wall = datetime.now() + timedelta(seconds=delay)
         self._poll_runtime.last_error_at = datetime.now()
+
+        # 错误分级：仅连接断开或连续失败达到阈值（疑似网关假死）才重建 hub；
+        # 单个从机超时等设备级失败仅退避探测，不重启整个连接。
+        transport_down = not self.is_transport_ready()
+        if not transport_down and self.error < 1:
+            return
 
         if self._reconnect_pending or now < self._next_reconnect_at:
             return
