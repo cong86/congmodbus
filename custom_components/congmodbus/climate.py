@@ -428,7 +428,7 @@ class ClimateModbus:
         """Best-effort check to avoid issuing requests while transport is disconnected."""
         client = getattr(self.hub, "_client", None)
         if client is None:
-            return True
+            return False
 
         connected = getattr(client, "connected", None)
         if isinstance(connected, bool):
