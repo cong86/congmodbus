@@ -17,6 +17,7 @@ Modbus TCP 网关以及 Home Assistant 2026.8.3 环境中验证。
 - 通信失败后暂停轮询、退避重试和自动重连
 - YAML 重载后的旧实例隔离与连接保护
 - 自动生成轮询状态传感器和轮询控制开关
+- 启动时默认关闭主动轮询，需通过轮询开关显式开启，避免与其他客户端争用同一 RS485 通道
 - 在 Home Assistant 集成页面显示 Cong Modbus Climate 品牌图标
 - 可选的 HomeKit 三档风速代理，不改变原 Climate 的风速选项和 Modbus 轮询
 
@@ -164,4 +165,3 @@ GitHub Release 附件提供 `congmodbus-recovery-v1.1.1.zip`，其中包含组�
 - CongModbus 版本
 - 脱敏后的 Package 配置
 - 相关 `congmodbus`、`gree_bms` 或 `pymodbus` 日志
-

@@ -18,6 +18,17 @@ PollingRuntime = RUNTIME_MODULE.PollingRuntime
 resolve_fan_mode_from_actual = RUNTIME_MODULE.resolve_fan_mode_from_actual
 
 
+class PollingRuntimeStartupTest(unittest.TestCase):
+    def test_new_runtime_does_not_claim_shared_bus_before_explicit_enable(self):
+        runtime = PollingRuntime("gree_bms")
+
+        self.assertFalse(runtime.manual_polling_enabled)
+        self.assertEqual("手动关闭", runtime.state)
+
+        runtime.manual_polling_enabled = True
+        self.assertEqual("运行", runtime.state)
+
+
 class PollingRuntimeFanSpeedTest(unittest.TestCase):
     def setUp(self):
         self.runtime = PollingRuntime("gree_bms")

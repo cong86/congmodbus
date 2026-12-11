@@ -33,7 +33,8 @@ class PollingRuntime:
 
     def __init__(self, hub_name):
         self.hub_name = hub_name
-        self.manual_polling_enabled = True
+        # Do not claim a shared RS485 bus until polling is explicitly enabled.
+        self.manual_polling_enabled = False
         self.poll_paused = False
         self.error_count = 0
 
